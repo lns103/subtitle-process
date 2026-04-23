@@ -8,6 +8,7 @@ on:
     branches: [ "main", "master" ]
   pull_request:
     branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -32,11 +33,11 @@ jobs:
     
     - name: Build with PyInstaller
       run: |
-        pyinstaller --noconsole --onefile app_ui.py
+        pyinstaller --noconsole --onefile --name SubtitleProcess app_ui.py
 
     - name: Upload executable artifact
       uses: actions/upload-artifact@v4
       with:
-        name: app_ui-windows-exe
-        path: dist/app_ui.exe
+        name: SubtitleProcess-windows-exe
+        path: dist/SubtitleProcess.exe
         retention-days: 7

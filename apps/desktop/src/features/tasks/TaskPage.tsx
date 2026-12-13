@@ -137,7 +137,6 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
     lastError: projectError,
     select,
     remove: removeProject,
-    refresh,
   } = useProjectStore();
   const preferredProjectId = useProjectStore((state) => state.preferredProjectId);
   const {
@@ -200,9 +199,8 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
 
   useEffect(() => {
     void useTaskStore.getState().load();
-    void refresh();
     void getAppVersion().then(setAppVersion);
-  }, [refresh]);
+  }, []);
 
   // 引擎启动完成/重启后重新拉取任务目录，避免首次打开时 tasks.list 失败后一直空着。
   useEffect(() => {
@@ -946,7 +944,7 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
                   void select(id);
                 }}
               />
-              {projectError && (
+              {projectError && engineReady && (
                 <p
                   role="alert"
                   className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"

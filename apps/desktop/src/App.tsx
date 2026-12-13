@@ -35,13 +35,18 @@ export default function App() {
       else cleanups.push(fn);
     });
 
-    void useProjectStore.getState().refresh();
-
     return () => {
       disposed = true;
       cleanups.forEach((fn) => fn());
     };
   }, []);
+
+  // 引擎就绪（含重启）后再拉取项目列表：启动阶段 stdin 尚未挂载，提前请求只会得到
+  // “引擎未运行”，并把它当成项目错误一直显示到用户手动运行。
+  useEffect(() => {
+    if (status.state !== "ready") return;
+    void useProjectStore.getState().refresh();
+  }, [status.state]);
 
   if (route.name === "editor") {
     return <EditorPage initialRecipeId={route.recipeId} paths={[]} />;

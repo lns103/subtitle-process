@@ -68,9 +68,11 @@ export function TranslatedToBilingual({ paths, engineReady }: TranslatedToBiling
     [projects],
   );
 
+  // 引擎未就绪时 stdin 尚未挂载，提前拉取只会得到“引擎未运行”；等就绪后再加载。
   useEffect(() => {
+    if (!engineReady) return;
     void useProjectStore.getState().refresh();
-  }, []);
+  }, [engineReady]);
 
   useEffect(() => {
     if (selectedId && projects.some((project) => project.id === selectedId)) return;

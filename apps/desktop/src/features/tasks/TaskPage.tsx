@@ -151,6 +151,8 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
   } = useRunStore();
 
   const [steps, setSteps] = useState<StepSpec[]>([]);
+  const [stepsLoading, setStepsLoading] = useState(false);
+  const [stepsError, setStepsError] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<RecipeDefinition | null>(null);
   const [recipeLoading, setRecipeLoading] = useState(false);
   const [recipeError, setRecipeError] = useState<string | null>(null);
@@ -208,19 +210,27 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
     void useTaskStore.getState().load();
   }, [engineStatus.state]);
 
+  // 引擎就绪（含重启）后再拉取步骤定义：启动阶段 stdin 尚未挂载，提前请求只会
+  // 得到“引擎未运行”，之后运行选项便拿不到任何步骤 schema。
   useEffect(() => {
+    if (engineStatus.state !== "ready") return;
     let disposed = false;
+    setStepsLoading(true);
+    setStepsError(null);
     void listSteps()
       .then((list) => {
         if (!disposed) setSteps(list);
       })
       .catch((error) => {
-        if (!disposed) setRecipeError(error instanceof Error ? error.message : String(error));
+        if (!disposed) setStepsError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!disposed) setStepsLoading(false);
       });
     return () => {
       disposed = true;
     };
-  }, []);
+  }, [engineStatus.state]);
 
   // 深链接 / 任务切换：同步 store 中的选中项。
   useEffect(() => {
@@ -774,13 +784,19 @@ export function TaskPage({ engineStatus, initialTaskId = null }: TaskPageProps) 
 
                 <div className="mt-5">
                   <h3 className="mb-2 text-sm font-semibold text-slate-800">运行选项</h3>
-                  {recipeError ? (
+                  {recipeError || stepsError ? (
                     <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-                      读取配方失败：{recipeError}
+                      {recipeError
+                        ? `读取配方失败：${recipeError}`
+                        : `读取步骤定义失败：${stepsError}`}
                     </p>
-                  ) : recipeLoading ? (
+                  ) : !engineReady ? (
                     <p className="inline-flex items-center gap-1.5 text-sm text-slate-500">
-                      <Loader2 className="h-4 w-4 animate-spin" /> 正在读取配方…
+                      <Loader2 className="h-4 w-4 animate-spin" /> 等待引擎就绪…
+                    </p>
+                  ) : recipeLoading || stepsLoading ? (
+                    <p className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin" /> 正在读取运行选项…
                     </p>
                   ) : (
                     <TaskOptions

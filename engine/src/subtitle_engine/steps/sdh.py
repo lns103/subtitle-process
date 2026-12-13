@@ -23,7 +23,7 @@ from ..core.step import Step, StepContext
 from ..domain.sdh import DEFAULT_SDH_RULES, apply_text_edits, scan_doc
 from ..domain.srt import parse_srt, serialize_srt
 from ..rpc.errors import INVALID_PARAMS, STEP_FAILED, JsonRpcError
-from ._support import artifact_stem, read_subtitle_text, read_text
+from ._support import artifact_meta, artifact_stem, read_subtitle_text, read_text
 
 logger = logging.getLogger(__name__)
 
@@ -295,23 +295,32 @@ class HumanReview(Step):
             if not edits:
                 results.append(source)
                 continue
-            doc = parse_srt(read_text(source))
+            # 输入可能是 VTT，统一按 SRT 解析/写出；同时保留 source_path，
+            # 后续 sub.export(to_source=True) 才能写回字幕所在文件夹。
+            source_text, _source_format = read_subtitle_text(
+                source, step="human.review"
+            )
+            doc = parse_srt(source_text)
             updated = apply_text_edits(doc.cues, edits)
             text = serialize_srt(updated)
             data = (text.rstrip("\n") + "\n").encode("utf-8")
             stem = artifact_stem(source)
-            result = ctx.services.store.put_bytes(
-                key=stem,
-                kind="srt",
-                data=data,
-                suffix=".srt",
-                meta={
+            meta = artifact_meta(source)
+            meta.update(
+                {
                     "source_hash": source.hash,
                     "source_stem": stem,
                     "output_stem": stem,
                     "review_id": review.id,
                     "reviewed": True,
-                },
+                }
+            )
+            result = ctx.services.store.put_bytes(
+                key=stem,
+                kind="srt",
+                data=data,
+                suffix=".srt",
+                meta=meta,
             )
             results.append(result)
             ctx.emit(

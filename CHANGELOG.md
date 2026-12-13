@@ -4,6 +4,16 @@
 
 ## Unreleased — Pipeline v2
 
+### 单项功能：扫描 SDH
+
+#### 新增
+- **扫描 SDH 接入人工审核**：单项功能 `fn_sdh_scan` 现在依次执行规则扫描 → 人工审核 → 导出；运行会停在 `waiting_review`，任务页提供“前往审核”，提交后按决策改写/删除候选并写回字幕源文件夹，覆盖前保留 `.bak`。
+- **审核输出保留来源信息**：`human.review` 应用决策时保留 `source_path` 等来源元数据，单项功能导出才能写回源目录而不是数据目录。
+- **审核支持 VTT 输入**：`human.review` 应用阶段统一按 SRT 解析并写出，`fn_sdh_scan` 对 VTT 可自动转成同名 SRT，原 VTT 不被修改。
+
+#### 测试
+- 引擎新增 `fn_sdh_scan` 端到端用例：SRT 审核后写回源文件并保留 `.bak`；VTT 审核后生成同名 SRT 且保持原文件不变。
+
 ### 版本
 
 - 桌面应用版本号提升至 **`1.0.0-alpha6`**：只需改 `apps/desktop/package.json`，`package-lock.json` 由 `npm install --package-lock-only` 刷新，其余位置自动派生（见 README「升版与锁文件」）；Python 引擎版本仍为 `0.1.0`。

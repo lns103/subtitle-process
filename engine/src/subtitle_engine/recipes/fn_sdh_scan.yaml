@@ -1,7 +1,7 @@
 id: fn_sdh_scan
 name: 扫描 SDH
 version: 1
-description: 按括号/音效/说话人/全大写等规则标记 SDH 候选；VTT 自动转 SRT。
+description: 按括号/音效/说话人/全大写等规则标记 SDH 候选并进入人工审核，审核后写回源文件夹；VTT 自动转 SRT。
 builtin: true
 inputs:
   - name: subs
@@ -19,9 +19,22 @@ steps:
     with:
       rules: [bracketed, parenthetical, speaker, uppercase, arrow, ellipsis_action]
       uppercase_min_length: 4
+  - id: sdh_review
+    uses: human.review
+    needs: [sdh_scan]
+    with: {}
+  - id: export
+    uses: sub.export
+    needs: [sdh_review]
+    with:
+      format: auto
+      suffix: ""
+      output_dir: ""
+      to_source: true
+      backup: true
 outputs:
-  - from: sdh_scan
-    key: candidates
+  - from: export
+    key: files
 ui:
   kind: function
   group: 字幕处理

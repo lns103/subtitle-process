@@ -311,6 +311,72 @@ async def test_review_rejects_unknown_decision_id(tmp_path: Path) -> None:
         server.close()
 
 
+async def _run_fn_sdh_scan_and_accept_all(
+    server: RpcServer, source: Path
+) -> None:
+    recipe = await server.dispatch(_request("recipes.get", {"id": "fn_sdh_scan"}))
+    started = await server.dispatch(
+        _request(
+            "pipeline.run",
+            {"recipe": recipe, "inputs_by_name": {"subs": [str(source)]}},
+        )
+    )
+    run_id = started["run_id"]
+    paused = await server.jobs.wait(run_id)
+    assert paused.status == "waiting_review", paused.error
+
+    items = await server.dispatch(_request("review.list", {"run_id": run_id}))
+    assert items, "扫描 SDH 单项功能应进入人工审核"
+    decisions = [{"id": item["id"], "action": "accept"} for item in items]
+    assert await server.dispatch(
+        _request("review.submit", {"run_id": run_id, "decisions": decisions})
+    ) == "ok"
+    resumed = await server.jobs.wait(run_id)
+    assert resumed.status == "done", resumed.error
+
+
+async def test_fn_sdh_scan_reviews_and_writes_back_to_source(tmp_path: Path) -> None:
+    source = tmp_path / "ep01.srt"
+    source.write_text(SAMPLE, encoding="utf-8")
+    server = RpcServer(sink=lambda _message: None, data_dir=tmp_path / "data")
+    try:
+        await _run_fn_sdh_scan_and_accept_all(server, source)
+
+        text = source.read_text(encoding="utf-8")
+        assert "[door slams]" not in text
+        assert "BEN:" not in text
+        assert "Normal line" in text
+        backup = tmp_path / "ep01.srt.bak"
+        assert backup.read_text(encoding="utf-8") == SAMPLE
+    finally:
+        server.close()
+
+
+async def test_fn_sdh_scan_converts_vtt_and_keeps_source(tmp_path: Path) -> None:
+    source = tmp_path / "ep02.vtt"
+    original = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+[door slams]
+
+00:00:02.000 --> 00:00:03.000
+Hello
+"""
+    source.write_text(original, encoding="utf-8")
+    server = RpcServer(sink=lambda _message: None, data_dir=tmp_path / "data")
+    try:
+        await _run_fn_sdh_scan_and_accept_all(server, source)
+
+        converted = tmp_path / "ep02.srt"
+        assert converted.is_file()
+        text = converted.read_text(encoding="utf-8")
+        assert "[door slams]" not in text
+        assert "Hello" in text
+        assert source.read_text(encoding="utf-8") == original
+    finally:
+        server.close()
+
+
 async def test_no_candidates_passes_through(tmp_path: Path) -> None:
     clean = """1
 00:00:01,000 --> 00:00:02,000

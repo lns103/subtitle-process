@@ -1,7 +1,7 @@
 # Subtitle Process - AI Agent Guidelines (AGENTS.md)
 
-> 面向 AI 与人类贡献者的协作规范。协议行为以 `docs/pipeline-v2/PROTOCOL.md` 为准，
-> 里程碑/任务范围以 `docs/pipeline-v2/TASKBOOK.md` 为准；本文件负责“怎么改、改完怎么验”。
+> 面向 AI 与人类贡献者的协作规范。协议行为以 `docs/pipeline-v2/PROTOCOL.md` 为准；
+> 本文件负责“怎么改、改完怎么验”。
 
 ## 1. 项目定位与边界 (Scope)
 
@@ -30,7 +30,7 @@ engine/
 apps/desktop/
   src/         # 页面、React Flow 编辑器、审核、设置、Zustand store、lib/api
   src-tauri/   # Rust 壳、sidecar supervisor、capabilities
-docs/pipeline-v2/  # PROTOCOL.md（协议唯一事实来源）、TASKBOOK.md
+docs/pipeline-v2/  # PROTOCOL.md（协议唯一事实来源）
 scripts/           # build-engine.ps1、e2e.ps1、打包脚本
 ```
 

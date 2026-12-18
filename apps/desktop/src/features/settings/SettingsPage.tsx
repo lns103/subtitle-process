@@ -491,15 +491,9 @@ export function SettingsPage() {
               </h2>
               <dl className="mt-3 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-500">应用版本</dt>
+                  <dt className="text-slate-500">版本</dt>
                   <dd className="font-mono text-slate-800">
                     {appVersion ? `v${appVersion}` : "读取中…"}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-500">引擎版本</dt>
-                  <dd className="font-mono text-slate-800">
-                    {engineStatus.state === "ready" ? `v${engineStatus.version}` : "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">

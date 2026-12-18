@@ -55,7 +55,7 @@ apps/desktop/                   # Tauri + React 桌面端
   src/                          # 页面、React Flow 编辑器、审核、设置
   src-tauri/                    # Rust 壳与 sidecar supervisor
 scripts/                        # build-engine.ps1 / e2e.ps1
-docs/pipeline-v2/               # TASKBOOK.md / PROTOCOL.md
+docs/pipeline-v2/               # PROTOCOL.md
 ```
 
 ## 环境要求
@@ -138,12 +138,13 @@ npm run tauri dev                         # 开发模式（自动用 uv 拉起�
 
 ### 版本号来源
 
-引擎与桌面端各保留一个版本号，均只有一处权威来源，其余位置自动派生：
+桌面端与引擎共用同一个应用版本号，界面只展示这一处版本（不再单独展示引擎版本）；
+两处版本号文件必须保持一致，其余位置自动派生：
 
 | 位置 | 来源 | 说明 |
 |---|---|---|
-| Python 引擎 | `engine/src/subtitle_engine/version.py::__version__` | `engine/pyproject.toml` 通过 `[tool.hatch.version]` 读取，不再重复声明 |
 | 桌面应用 | `apps/desktop/package.json` 的 `version` | `tauri.conf.json` 的 `version` 指向 `../package.json`；前端构建时由 Vite 注入；打包脚本与 Release 工作流直接读该文件 |
+| Python 引擎 | `engine/src/subtitle_engine/version.py::__version__` | 与桌面应用版本号保持一致；`engine/pyproject.toml` 通过 `[tool.hatch.version]` 读取，不再重复声明 |
 
 `apps/desktop/src-tauri/Cargo.toml` 的 crate 版本固定为 `0.0.0`，不参与应用版本
 （Tauri 以配置文件的 `version` 为准），因此无需随发布号手动同步。
@@ -161,7 +162,7 @@ npm run tauri dev                         # 开发模式（自动用 uv 拉起�
 
    `Cargo.toml` 的 crate 版本固定为 `0.0.0`，通常无需改动；只有调整依赖时才由 `cargo` 更新 `Cargo.lock`。
 
-2. 引擎：只改 `engine/src/subtitle_engine/version.py::__version__`，然后刷新 `uv.lock`：
+2. 引擎：将 `engine/src/subtitle_engine/version.py::__version__` 更新为同一版本号，然后刷新 `uv.lock`：
 
    ```powershell
    cd engine

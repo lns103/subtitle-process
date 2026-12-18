@@ -50,7 +50,7 @@ function engineBadge(status: EngineStatus): { text: string; tone: string } {
   switch (status.state) {
     case "ready":
       return {
-        text: `引擎就绪 · v${status.version}`,
+        text: "引擎就绪",
         tone: "bg-emerald-50 text-emerald-700 border-emerald-200",
       };
     case "starting":

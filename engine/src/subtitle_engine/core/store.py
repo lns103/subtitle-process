@@ -1,6 +1,6 @@
 """M1 持久化层：SQLite 元数据 + 内容寻址产物存储。
 
-表结构见 ``docs/pipeline-v2/TASKBOOK.md`` §6.5；迁移使用 ``PRAGMA user_version``
+表结构见本文件迁移定义；迁移使用 ``PRAGMA user_version``
 顺序执行，重复打开保持幂等。产物以 ``sha256(bytes)`` 寻址，落盘到
 ``<root>/artifacts/<hash>/<safe_key><suffix>``，同哈希且文件有效时直接复用。
 """

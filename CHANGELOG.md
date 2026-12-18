@@ -36,5 +36,5 @@
 - Agent 连接测试兼容空正文响应；打开所在文件夹正确支持含空格路径。
 
 ### 版本
-- 桌面应用与 Python 引擎统一使用版本号 **`1.0.0-alpha7`**，界面仅展示这一版本（不再单独展示引擎版本）；版本号以 `apps/desktop/package.json` 与 `engine/src/subtitle_engine/version.py` 为准，其余配置与锁文件派生更新（见 README「升版与锁文件」）。
+- 桌面应用与 Python 引擎统一使用版本号 **`1.0.0-beta1`**，界面仅展示这一版本（不再单独展示引擎版本）；版本号以 `apps/desktop/package.json` 与 `engine/src/subtitle_engine/version.py` 为准，其余配置与锁文件派生更新（见 README「升版与锁文件」）。
 - 安装目录改为 ASCII 的 `%LOCALAPPDATA%\subtitle-process`，安装包与免安装 ZIP 使用 ASCII 文件名。

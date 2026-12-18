@@ -270,7 +270,7 @@ M7 步骤当前为占位实现，执行时返回 `1002` 且 `data.milestone` 标
     "max_retries": 2,
     "batch_size": 25,
     "context_size": 2,
-    "min_confidence": 0.85,
+    "min_confidence": 0.90,
     "auto_apply": false,
     "delete_ratio_limit": 0.3,
     "structured_output": "json_schema",
@@ -293,8 +293,10 @@ M7 步骤当前为占位实现，执行时返回 `1002` 且 `data.milestone` 标
   `action` 仅 `keep | remove | rewrite`，`rewrite` 必须有 `replacement`。解析失败重试
   1 次，仍失败则步骤失败（`1002`），不会静默跳过。
 - 默认 `auto_apply=false`：所有决策写入候选，交给 `human.review`。开启后仅自动应用
-  `confidence >= min_confidence` 的 `remove/rewrite`；删除比例超过
-  `delete_ratio_limit`（默认 30%）强制转人工；自动应用写审计并可用 `review.undo` 撤销。
+  `confidence >= min_confidence`（默认 0.90）的 `remove/rewrite`，并标记同置信度的
+  `keep` 为已处理、不再送人工审核；低于阈值的决策转人工。删除比例（`remove`
+  行数 / 字幕总段数）超过 `delete_ratio_limit`（默认 30%）强制转人工；
+  自动修改写审计并可用 `review.undo` 撤销。
 - Agent 决策缓存键为 `(输入产物哈希 + 步骤选项 + prompt 版本 + model + base_url +
   structured_output)`；`auto_apply=true` 时不使用缓存，避免跳过审计。
 

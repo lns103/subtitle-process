@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from subtitle_engine import steps as _steps  # noqa: F401 - 触发步骤注册
 from subtitle_engine.agents.client import AgentClient, clear_structured_output_cache
+from subtitle_engine.agents.sdh import deletion_ratio
 from subtitle_engine.core.models import PortSpec, Recipe, StepNode
 from subtitle_engine.core.registry import register_step
 from subtitle_engine.core.secrets import InMemorySecretStore
@@ -117,7 +118,7 @@ class SeedAgentSrt(Step):
 
 
 def _decision_for(text: str) -> dict[str, Any]:
-    if text == "[door slams]":
+    if text in ("[door slams]", "(music playing)", "[phone ringing]"):
         return {
             "i": 1,
             "action": "remove",
@@ -553,7 +554,7 @@ async def test_auto_apply_writes_audit_and_can_undo(tmp_path: Path) -> None:
         recipe = agent_recipe(
             agent_options={
                 "auto_apply": True,
-                "min_confidence": 0.85,
+                "min_confidence": 0.90,
                 "delete_ratio_limit": 0.9,
             }
         )
@@ -578,6 +579,98 @@ async def test_auto_apply_writes_audit_and_can_undo(tmp_path: Path) -> None:
         server.close()
 
 
+async def test_auto_apply_uses_ninety_percent_threshold_including_keep(
+    tmp_path: Path,
+) -> None:
+    text = """1
+00:00:01,000 --> 00:00:02,000
+[door slams]
+
+2
+00:00:02,000 --> 00:00:03,000
+BEN: Hello
+
+3
+00:00:03,000 --> 00:00:04,000
+/DÖRRKNACKNING/ Killbastu!
+
+4
+00:00:04,000 --> 00:00:05,000
+INTERPOL is here.
+"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        user = json.loads(json.loads(request.content)["messages"][1]["content"])
+        items = []
+        for candidate in user["candidates"]:
+            item_text = candidate["text"]
+            if item_text == "[door slams]":
+                action, replacement, confidence = "remove", None, 0.95
+            elif item_text == "BEN: Hello":
+                action, replacement, confidence = "rewrite", "Hello", 0.90
+            elif item_text == "/DÖRRKNACKNING/ Killbastu!":
+                action, replacement, confidence = "keep", None, 0.90
+            else:
+                action, replacement, confidence = "keep", None, 0.70
+            items.append(
+                {
+                    "i": candidate["i"],
+                    "action": action,
+                    "replacement": replacement,
+                    "confidence": confidence,
+                    "reason": "mock",
+                }
+            )
+        return httpx.Response(
+            200,
+            json={
+                "model": "mock-1",
+                "choices": [{"message": {"content": json.dumps({"items": items})}}],
+            },
+        )
+
+    server = _server(tmp_path, handler)
+    try:
+        recipe = agent_recipe(
+            text=text,
+            agent_options={"auto_apply": True, "delete_ratio_limit": 0.9},
+            with_review=True,
+        )
+        run = await _run(server, recipe)
+        assert run["status"] == "waiting_review", run.get("error")
+        items = await server.dispatch(
+            _request("review.list", {"run_id": run["id"]})
+        )
+        # 仅低置信度的 keep 保留在人工审核中；>=90% 的 keep 已标记处理。
+        assert [item["before"] for item in items] == ["INTERPOL is here."]
+        decisions = [{"id": item["id"], "action": "accept"} for item in items]
+        assert await server.dispatch(
+            _request("review.submit", {"run_id": run["id"], "decisions": decisions})
+        ) == "ok"
+        resumed = await server.jobs.wait(run["id"])
+        assert resumed.status == "done", resumed.error
+    finally:
+        server.close()
+
+    exported = _exported_text(tmp_path)
+    assert "[door slams]" not in exported
+    assert "BEN:" not in exported
+    assert "Hello" in exported
+    assert "/DÖRRKNACKNING/ Killbastu!" in exported
+    assert "INTERPOL is here." in exported
+
+
+def test_deletion_ratio_uses_total_cues_when_provided() -> None:
+    candidates = [
+        {"action": "remove"},
+        {"action": "keep"},
+    ]
+    assert deletion_ratio(candidates) == 0.5
+    assert deletion_ratio(candidates, total_cues=10) == 0.1
+    assert deletion_ratio(candidates, total_cues=0) == 0.5
+    assert deletion_ratio([], total_cues=10) == 0.0
+
+
 async def test_deletion_ratio_protection_forces_manual(tmp_path: Path) -> None:
     messages: list[dict[str, Any]] = []
     server = _server(tmp_path, make_handler())
@@ -587,7 +680,7 @@ async def test_deletion_ratio_protection_forces_manual(tmp_path: Path) -> None:
             text=THREE_REMOVALS,
             agent_options={
                 "auto_apply": True,
-                "min_confidence": 0.85,
+                "min_confidence": 0.90,
                 "delete_ratio_limit": 0.3,
             },
         )

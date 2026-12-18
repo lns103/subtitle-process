@@ -33,7 +33,7 @@ steps:
     with:
       batch_size: 25
       context_size: 2
-      min_confidence: 0.85
+      min_confidence: 0.90
       auto_apply: true
       delete_ratio_limit: 0.30
       language: en

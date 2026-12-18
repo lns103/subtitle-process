@@ -181,12 +181,22 @@ def apply_decisions(
     return enriched
 
 
-def deletion_ratio(candidates: Iterable[Mapping[str, Any]]) -> float:
-    """建议删除的候选占比；空候选返回 0。"""
+def deletion_ratio(
+    candidates: Iterable[Mapping[str, Any]],
+    *,
+    total_cues: int | None = None,
+) -> float:
+    """建议删除字幕行占比。
+
+    传入 ``total_cues`` 时按整份字幕的段落总数计算（推荐，避免候选很少时
+    误触发保护）；未传入时回退为候选总数。空输入返回 0。
+    """
     items = list(candidates)
+    removed = sum(1 for item in items if item.get("action") == "remove")
+    if total_cues is not None and total_cues > 0:
+        return removed / total_cues
     if not items:
         return 0.0
-    removed = sum(1 for item in items if item.get("action") == "remove")
     return removed / len(items)
 
 

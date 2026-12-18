@@ -36,7 +36,7 @@ class AgentConfig(BaseModel):
     max_retries: int = Field(default=2, ge=0, le=5)
     batch_size: int = Field(default=25, ge=5, le=30, description="每批候选数（20~30）")
     context_size: int = Field(default=2, ge=0, le=5, description="候选前后附带的上下文段数")
-    min_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    min_confidence: float = Field(default=0.90, ge=0.0, le=1.0)
     auto_apply: bool = Field(default=False, description="默认关闭；开启后仍受删除比例保护")
     delete_ratio_limit: float = Field(default=0.3, gt=0.0, le=1.0)
     structured_output: Literal["json_schema", "json_object"] = Field(

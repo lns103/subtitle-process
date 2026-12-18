@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 class AgentSdhReviewOptions(BaseModel):
     batch_size: int = Field(default=25, ge=5, le=30, description="每批候选数（20~30）")
     context_size: int = Field(default=2, ge=0, le=5, description="候选前后附带上下文段数")
-    min_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    min_confidence: float = Field(default=0.90, ge=0.0, le=1.0)
     #: 默认关闭；即使开启，删除比例超过 ``delete_ratio_limit`` 也会强制转人工。
     auto_apply: bool = False
     delete_ratio_limit: float = Field(default=0.30, gt=0.0, le=1.0)
@@ -236,7 +236,7 @@ class AgentSdhReview(Step):
                     {"step": self.id, "artifact": source.hash},
                 ) from exc
 
-            ratio = deletion_ratio(enriched)
+            ratio = deletion_ratio(enriched, total_cues=len(doc.cues))
             summary = decision_summary(enriched)
             ctx.emit(
                 "step.log",
@@ -266,10 +266,15 @@ class AgentSdhReview(Step):
                 edits: dict[int, str] = {}
                 for candidate in enriched:
                     if (
-                        candidate.get("action") in ("remove", "rewrite")
-                        and float(candidate.get("confidence") or 0.0)
-                        >= min_confidence
+                        float(candidate.get("confidence") or 0.0)
+                        < min_confidence
                     ):
+                        continue
+                    if candidate.get("action") == "keep":
+                        # 高置信度保留无需修改字幕，也不再送人工审核。
+                        candidate["applied"] = True
+                        continue
+                    if candidate.get("action") in ("remove", "rewrite"):
                         index = int(candidate["segment_index"])
                         replacement = str(candidate.get("after") or "")
                         edits[index] = replacement
@@ -302,7 +307,7 @@ class AgentSdhReview(Step):
             enriched_artifact = _put_candidates(
                 ctx,
                 stem=stem,
-                source=source,
+                source_hash=output_subs.hash,
                 original=payload,
                 candidates=enriched,
                 model=model or config.model,
@@ -375,7 +380,7 @@ def _put_candidates(
     ctx: StepContext,
     *,
     stem: str,
-    source: Artifact,
+    source_hash: str,
     original: dict[str, Any],
     candidates: list[dict[str, Any]],
     model: str,
@@ -383,7 +388,7 @@ def _put_candidates(
     auto_applied: bool,
 ) -> Artifact:
     payload = {
-        "source_hash": source.hash,
+        "source_hash": source_hash,
         "source_stem": stem,
         "rules": list(original.get("rules") or []),
         "source": "agent",
@@ -400,7 +405,7 @@ def _put_candidates(
         data=data,
         suffix=".json",
         meta={
-            "source_hash": source.hash,
+            "source_hash": source_hash,
             "source_stem": stem,
             "candidate_count": len(candidates),
             "source": "agent",

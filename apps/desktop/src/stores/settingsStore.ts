@@ -11,7 +11,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   max_retries: 2,
   batch_size: 25,
   context_size: 2,
-  min_confidence: 0.85,
+  min_confidence: 0.90,
   auto_apply: false,
   delete_ratio_limit: 0.3,
   structured_output: "json_object",

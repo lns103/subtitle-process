@@ -304,7 +304,7 @@ export function SettingsPage() {
                 <Field
                   label="最低置信度"
                   htmlFor="settings-min-confidence"
-                  hint="0–1，高于该阈值才可能自动应用。"
+                  hint="0–1，AI 置信度达到该阈值（默认 0.9，即 90%）时自动应用，低于阈值的转人工。"
                 >
                   <input
                     id="settings-min-confidence"
@@ -374,7 +374,7 @@ export function SettingsPage() {
                 <span>
                   <span className="block text-xs font-medium text-slate-700">自动应用 Agent 结果</span>
                   <span className="mt-0.5 block text-[11px] text-slate-500">
-                    默认关闭，删除前必须人工确认。开启后仅对达到最低置信度且不超过删除比例上限的结果自动应用，并保留审计与撤销能力。
+                    默认关闭。开启后，AI 置信度达到最低阈值（默认 90%）的决策自动应用且无需人工确认（包括保留），低于阈值或删除比例超限的结果转人工审核；自动修改保留审计与撤销能力。
                   </span>
                 </span>
               </label>

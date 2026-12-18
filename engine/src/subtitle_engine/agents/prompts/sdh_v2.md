@@ -17,6 +17,7 @@ Rules:
 7. `confidence` is a number from 0 to 1. Be conservative: use lower confidence when the line could be dialogue.
 8. NEVER return or modify timestamps, start/end times, or segment timing. Only text decisions.
 9. Do not include explanations outside JSON. Put a short reason in `reason` (do not quote the subtitle text).
+10. Candidates with reason `uppercase_span` contain an all-caps word or phrase (more than 5 letters) inside a mixed-case line. This may be a sound/action description, an acronym, or shouted dialogue. Use the source language and surrounding context: `keep` acronyms, names, and shouted dialogue; use `remove` or `rewrite` only when the all-caps part is clearly a non-dialogue sound or action description.
 
 Output JSON matching this shape exactly:
 {"items":[{"i":12,"action":"remove","replacement":null,"confidence":0.93,"reason":"sound effect"}]}

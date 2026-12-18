@@ -455,6 +455,43 @@ async def test_settings_rejects_api_key(tmp_path: Path) -> None:
         server.close()
 
 
+async def test_agent_decides_uppercase_span_candidate(tmp_path: Path) -> None:
+    requests: list[dict[str, Any]] = []
+    text = SAMPLE + """
+11
+00:00:11,000 --> 00:00:12,000
+/DÖRRKNACKNING/ Killbastu!
+"""
+    server = _server(tmp_path, make_handler(requests))
+    try:
+        run = await _run(server, agent_recipe(text=text, with_review=True))
+        assert run["status"] == "waiting_review", run.get("error")
+        sent = [
+            batch
+            for request in requests
+            for batch in [json.loads(request["body"]["messages"][1]["content"])]
+        ]
+        flagged = [
+            candidate
+            for batch in sent
+            for candidate in batch["candidates"]
+            if candidate["text"] == "/DÖRRKNACKNING/ Killbastu!"
+        ]
+        assert flagged
+        assert "uppercase_span" in flagged[0]["reasons"]
+
+        items = await server.dispatch(
+            _request("review.list", {"run_id": run["id"]})
+        )
+        by_text = {item["before"]: item for item in items}
+        item = by_text["/DÖRRKNACKNING/ Killbastu!"]
+        assert item["source"] == "agent"
+        assert item["action"] == "keep"
+        assert item["after"] == "/DÖRRKNACKNING/ Killbastu!"
+    finally:
+        server.close()
+
+
 async def test_agent_only_sends_candidates_and_context(tmp_path: Path) -> None:
     requests: list[dict[str, Any]] = []
     server = _server(

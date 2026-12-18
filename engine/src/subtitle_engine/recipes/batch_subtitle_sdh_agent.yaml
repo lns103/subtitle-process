@@ -24,8 +24,9 @@ steps:
     uses: sub.sdh_scan
     needs: [normalize]
     with:
-      rules: [bracketed, parenthetical, speaker, uppercase, arrow, ellipsis_action]
+      rules: [bracketed, parenthetical, speaker, uppercase, uppercase_span, arrow, ellipsis_action]
       uppercase_min_length: 4
+      uppercase_span_min_length: 6
   - id: agent_review
     uses: agent.sdh_review
     needs: [sdh_scan]

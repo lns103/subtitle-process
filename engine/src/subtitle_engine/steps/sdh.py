@@ -20,7 +20,12 @@ from ..core.models import Artifact, PortSpec, Review, ReviewItem
 from ..core.registry import register_step
 from ..core.reviews import ReviewPending
 from ..core.step import Step, StepContext
-from ..domain.sdh import DEFAULT_SDH_RULES, apply_text_edits, scan_doc
+from ..domain.sdh import (
+    DEFAULT_SDH_RULES,
+    DEFAULT_UPPERCASE_SPAN_MIN_LENGTH,
+    apply_text_edits,
+    scan_doc,
+)
 from ..domain.srt import parse_srt, serialize_srt
 from ..rpc.errors import INVALID_PARAMS, STEP_FAILED, JsonRpcError
 from ._support import artifact_meta, artifact_stem, read_subtitle_text, read_text
@@ -33,6 +38,7 @@ SdhRule = Literal[
     "music",
     "speaker",
     "uppercase",
+    "uppercase_span",
     "arrow",
     "ellipsis_action",
 ]
@@ -45,6 +51,14 @@ class SdhScanOptions(BaseModel):
     )
     uppercase_min_length: int = Field(
         default=4, ge=1, description="全大写规则的最短字符数"
+    )
+    uppercase_span_min_length: int = Field(
+        default=DEFAULT_UPPERCASE_SPAN_MIN_LENGTH,
+        ge=1,
+        description=(
+            "混合大小写行中全大写片段的最少字母数（默认 6，即超过 5 个大写字母"
+            "进入 AI/人工判断）"
+        ),
     )
 
 
@@ -84,6 +98,7 @@ class ScanSdh(Step):
                 doc,
                 rules=options.rules,
                 uppercase_min_length=options.uppercase_min_length,
+                uppercase_span_min_length=options.uppercase_span_min_length,
             )
             payload = {
                 "source_hash": artifact.hash,

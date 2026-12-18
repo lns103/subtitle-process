@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SDH_PROMPT_VERSION = "sdh_v1"
+SDH_PROMPT_VERSION = "sdh_v2"
 
 SdhAction = Literal["keep", "remove", "rewrite"]
 

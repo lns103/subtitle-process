@@ -18,6 +18,7 @@ SDH_RULES: tuple[str, ...] = (
     "music",
     "speaker",
     "uppercase",
+    "uppercase_span",
     "arrow",
     "ellipsis_action",
 )
@@ -32,9 +33,13 @@ RULE_CONFIDENCE: dict[str, float] = {
     "music": 0.92,
     "speaker": 0.86,
     "uppercase": 0.62,
+    "uppercase_span": 0.50,
     "arrow": 0.95,
     "ellipsis_action": 0.78,
 }
+
+#: 混合大小写行内全大写片段触发候选的最少字母数（默认超过 5 个）。
+DEFAULT_UPPERCASE_SPAN_MIN_LENGTH = 6
 
 _BRACKET_RE = re.compile(r"\[[^\[\]]*\]|【[^【】]*】")
 _PAREN_RE = re.compile(r"[\(（][^()（）]*[\)）]")
@@ -43,6 +48,16 @@ _SPEAKER_RE = re.compile(r"^\s*[-–—]?\s*[A-Z][A-Z0-9 .'#\-]{1,24}\s*[:：]")
 _ARROW_RE = re.compile(r"^\s*>>+\s*")
 _ELLIPSIS_ACTION_RE = re.compile(r"(?:\.{2,}|…)\s*[\(（][^()（）]*[\)）]")
 _WHITESPACE_RE = re.compile(r"\s+")
+_UPPERCASE_TOKEN_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+_SPAN_GAP_RE = re.compile(r"^[ \t\-–—]*$")
+_DELIMITER_PAIRS = {
+    "/": "/",
+    "[": "]",
+    "【": "】",
+    "(": ")",
+    "（": "）",
+}
+_ACTION_PUNCTUATION = "!?.,;:…"
 
 
 @dataclass(frozen=True)
@@ -83,6 +98,63 @@ def _is_uppercase(text: str, min_length: int) -> bool:
     return stripped.upper() == stripped
 
 
+def _uppercase_spans(text: str, min_length: int) -> list[tuple[int, int]]:
+    """返回大写字母总数达到阈值的连续全大写词段（含空格/连字符连接）。"""
+    spans: list[tuple[int, int]] = []
+    span_start: int | None = None
+    span_end = 0
+    letters = 0
+
+    def flush() -> None:
+        nonlocal span_start, span_end, letters
+        if span_start is not None and letters >= min_length:
+            spans.append((span_start, span_end))
+        span_start = None
+        span_end = 0
+        letters = 0
+
+    for match in _UPPERCASE_TOKEN_RE.finditer(text):
+        token = match.group(0)
+        token_letters = sum(1 for ch in token if ch.isalpha())
+        if token_letters == 0 or not token.isupper():
+            flush()
+            continue
+        if span_start is not None:
+            gap = text[span_end : match.start()]
+            if not _SPAN_GAP_RE.match(gap):
+                flush()
+        if span_start is None:
+            span_start = match.start()
+        span_end = match.end()
+        letters += token_letters
+    flush()
+    return spans
+
+
+def _remove_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    """移除给定片段；若片段被成对分隔符包住，一并移除分隔符。"""
+    if not spans:
+        return text
+    pieces: list[str] = []
+    position = 0
+    for start, end in spans:
+        left, right = start, end
+        if left > 0 and right < len(text):
+            opener = text[left - 1]
+            if _DELIMITER_PAIRS.get(opener) == text[right]:
+                left -= 1
+                right += 1
+        # 去掉动作片段自带、剥离后失去依附的标点（如 "DÖRRKNACKNING! ..."）。
+        while right < len(text) and text[right] in _ACTION_PUNCTUATION:
+            right += 1
+        if left < position:
+            left = position
+        pieces.append(text[position:left])
+        position = right
+    pieces.append(text[position:])
+    return "".join(pieces)
+
+
 def _strip_action_spans(text: str) -> str:
     """移除括号/音效/箭头/说话人前缀，返回剩余对白。"""
     remainder = _BRACKET_RE.sub(" ", text)
@@ -102,6 +174,7 @@ def analyze_text(
     *,
     rules: Iterable[str] = SDH_RULES,
     uppercase_min_length: int = 4,
+    uppercase_span_min_length: int = DEFAULT_UPPERCASE_SPAN_MIN_LENGTH,
 ) -> tuple[list[str], str, str, float]:
     """分析单段文本，返回 ``(reasons, action, after, confidence)``。"""
     enabled = set(rules)
@@ -119,14 +192,28 @@ def analyze_text(
         reasons.append("arrow")
     if "ellipsis_action" in enabled and _ELLIPSIS_ACTION_RE.search(text):
         reasons.append("ellipsis_action")
-    if "uppercase" in enabled and _is_uppercase(text, uppercase_min_length):
+    whole_uppercase = _is_uppercase(text, uppercase_min_length)
+    if "uppercase" in enabled and whole_uppercase:
         reasons.append("uppercase")
+    if (
+        "uppercase_span" in enabled
+        and not whole_uppercase
+        and _uppercase_spans(text, uppercase_span_min_length)
+    ):
+        reasons.append("uppercase_span")
 
     if not reasons:
         return [], "keep", text, 0.0
 
     stripped = text.strip()
     remainder = _strip_action_spans(text)
+    if "uppercase_span" in reasons:
+        remainder = _remove_spans(
+            remainder, _uppercase_spans(remainder, uppercase_span_min_length)
+        )
+        remainder = _WHITESPACE_RE.sub(" ", remainder).strip()
+        if remainder and not any(ch.isalnum() for ch in remainder):
+            remainder = ""
     if "uppercase" in reasons and not remainder:
         action, after = "remove", ""
     elif not remainder:
@@ -146,6 +233,7 @@ def scan_cues(
     *,
     rules: Iterable[str] = DEFAULT_SDH_RULES,
     uppercase_min_length: int = 4,
+    uppercase_span_min_length: int = DEFAULT_UPPERCASE_SPAN_MIN_LENGTH,
 ) -> list[SdhCandidate]:
     """扫描全部字幕，返回按段落顺序排列的候选。"""
     enabled = list(rules)
@@ -156,7 +244,10 @@ def scan_cues(
     candidates: list[SdhCandidate] = []
     for cue in cues:
         reasons, action, after, confidence = analyze_text(
-            cue.text, rules=enabled, uppercase_min_length=uppercase_min_length
+            cue.text,
+            rules=enabled,
+            uppercase_min_length=uppercase_min_length,
+            uppercase_span_min_length=uppercase_span_min_length,
         )
         if not reasons:
             continue
@@ -180,10 +271,14 @@ def scan_doc(
     *,
     rules: Iterable[str] = DEFAULT_SDH_RULES,
     uppercase_min_length: int = 4,
+    uppercase_span_min_length: int = DEFAULT_UPPERCASE_SPAN_MIN_LENGTH,
 ) -> list[SdhCandidate]:
     """``scan_cues`` 的文档便捷入口。"""
     return scan_cues(
-        doc.cues, rules=rules, uppercase_min_length=uppercase_min_length
+        doc.cues,
+        rules=rules,
+        uppercase_min_length=uppercase_min_length,
+        uppercase_span_min_length=uppercase_span_min_length,
     )
 
 
@@ -208,6 +303,7 @@ def apply_text_edits(cues: Iterable[Cue], edits: dict[int, str]) -> list[Cue]:
 
 __all__ = [
     "DEFAULT_SDH_RULES",
+    "DEFAULT_UPPERCASE_SPAN_MIN_LENGTH",
     "RULE_CONFIDENCE",
     "SDH_RULES",
     "SdhCandidate",

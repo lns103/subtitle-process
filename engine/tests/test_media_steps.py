@@ -343,6 +343,90 @@ async def test_extract_uses_mkvextract_when_flagged(
     assert "[BEN]" in text
 
 
+async def test_extract_auto_falls_back_to_sdh_track(
+    fixtures: dict[str, Path], tmp_path: Path
+) -> None:
+    video = fixtures["mkv"]
+    info = {
+        "source_path": str(video),
+        "duration": 8.0,
+        "default_audio_lang": "eng",
+        "subtitles": [
+            {
+                "index": 2,
+                "codec_name": "subrip",
+                "language": "eng",
+                "title": "English SDH",
+                "forced": False,
+                "hearing_impaired": True,
+            }
+        ],
+    }
+    runtime = Runtime(tmp_path)
+    try:
+        run = runtime.jobs.start(
+            Recipe(
+                id="sdh_only",
+                name="sdh_only",
+                steps=[
+                    StepNode(id="seed", uses="test.seed_probe", options={"info": info}),
+                    StepNode(
+                        id="extract",
+                        uses="media.extract_subtitles",
+                        needs=["seed"],
+                        options={"selection": "auto"},
+                    ),
+                ],
+            )
+        )
+        finished = await runtime.jobs.wait(run.id)
+    finally:
+        await runtime.close()
+
+    assert finished.status == "done", finished.error
+    events = runtime.step_events("extract", "step.artifact")
+    assert events and events[0]["kind"] == "srt"
+    text = Path(events[0]["path"]).read_text(encoding="utf-8-sig")
+    assert text.startswith("1\n00:00:00,200 --> 00:00:01,000")
+    logs = runtime.step_events("extract", "step.log")
+    assert any("SDH" in log["message"] for log in logs)
+
+
+async def test_extract_selection_none_reports_skip(
+    fixtures: dict[str, Path], tmp_path: Path
+) -> None:
+    video = fixtures["mkv"]
+    info = {
+        "source_path": str(video),
+        "duration": 8.0,
+        "subtitles": [],
+    }
+    runtime = Runtime(tmp_path)
+    try:
+        run = runtime.jobs.start(
+            Recipe(
+                id="skip_extract",
+                name="skip_extract",
+                steps=[
+                    StepNode(id="seed", uses="test.seed_probe", options={"info": info}),
+                    StepNode(
+                        id="extract",
+                        uses="media.extract_subtitles",
+                        needs=["seed"],
+                        options={"selection": "none"},
+                    ),
+                ],
+            )
+        )
+        finished = await runtime.jobs.wait(run.id)
+    finally:
+        await runtime.close()
+
+    assert finished.status == "failed"
+    failed = runtime.step_events("extract", "step.failed")
+    assert failed and "跳过" in failed[0]["error"]["message"]
+
+
 async def test_extract_to_source_writes_next_to_video(
     fixtures: dict[str, Path], tmp_path: Path
 ) -> None:

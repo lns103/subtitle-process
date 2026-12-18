@@ -73,6 +73,79 @@ def test_default_selection_matches_audio_language_and_skips_flags() -> None:
     assert media.get_default_selection(info) == [4]
 
 
+def test_default_selection_falls_back_to_sdh_or_forced_tracks() -> None:
+    sdh_only = media.parse_ffprobe(
+        {
+            "format": {"duration": "10"},
+            "streams": [
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "ac3",
+                    "tags": {"language": "fre"},
+                    "disposition": {"default": 1},
+                },
+                {
+                    "index": 3,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "tags": {"language": "fre", "title": "VFQ SDH"},
+                    "disposition": {"forced": 0, "hearing_impaired": 1},
+                },
+            ],
+        }
+    )
+    assert media.get_default_selection(sdh_only) == [3]
+    assert [sub["index"] for sub in media.select_tracks(sdh_only, selection="auto")] == [3]
+
+    # 非 forced 优先于 forced；语言匹配优先于其它语言。
+    mixed_sdh = media.parse_ffprobe(
+        {
+            "format": {"duration": "10"},
+            "streams": [
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "ac3",
+                    "tags": {"language": "eng"},
+                    "disposition": {"default": 1},
+                },
+                {
+                    "index": 2,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "tags": {"language": "eng"},
+                    "disposition": {"forced": 1, "hearing_impaired": 0},
+                },
+                {
+                    "index": 4,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "tags": {"language": "fre"},
+                    "disposition": {"forced": 0, "hearing_impaired": 1},
+                },
+            ],
+        }
+    )
+    assert media.get_default_selection(mixed_sdh) == [4]
+
+    forced_only = media.parse_ffprobe(
+        {
+            "format": {"duration": "10"},
+            "streams": [
+                {
+                    "index": 2,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "tags": {"language": "eng"},
+                    "disposition": {"forced": 1, "hearing_impaired": 0},
+                },
+            ],
+        }
+    )
+    assert media.get_default_selection(forced_only) == [2]
+
+
 def test_select_tracks_explicit_and_all() -> None:
     info = media.parse_ffprobe(FFPROBE_SAMPLE)
     assert [sub["index"] for sub in media.select_tracks(info, tracks=[5, 3])] == [5, 3]

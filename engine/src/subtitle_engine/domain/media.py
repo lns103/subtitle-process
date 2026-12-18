@@ -85,8 +85,19 @@ def enrich_with_mkvmerge(info: dict[str, Any], mkv_data: dict[str, Any]) -> dict
     return info
 
 
+def _prefer_language(
+    pool: list[dict[str, Any]], target_lang: str
+) -> list[dict[str, Any]]:
+    matches = [sub for sub in pool if sub.get("language") == target_lang]
+    return matches or pool
+
+
 def get_default_selection(info: dict[str, Any]) -> list[int]:
-    """按音频语言与 disposition 推荐默认字幕轨道。"""
+    """按音频语言与 disposition 推荐默认字幕轨道。
+
+    优先从非 forced / 非 SDH 候选中挑选；若没有这样的候选（例如媒体只带一条
+    SDH 轨），则依次回退到非 forced 轨道、全部轨道，避免自动选轨返回空列表。
+    """
     subtitles = info.get("subtitles") or []
     if not subtitles:
         return []
@@ -95,12 +106,14 @@ def get_default_selection(info: dict[str, Any]) -> list[int]:
     candidates = [
         sub for sub in subtitles if not sub.get("forced") and not sub.get("hearing_impaired")
     ]
-    matches = [sub for sub in candidates if sub.get("language") == target_lang]
-    if matches:
-        return [matches[0]["index"]]
     if candidates:
-        return [candidates[0]["index"]]
-    return []
+        return [_prefer_language(candidates, target_lang)[0]["index"]]
+
+    non_forced = [sub for sub in subtitles if not sub.get("forced")]
+    if non_forced:
+        return [_prefer_language(non_forced, target_lang)[0]["index"]]
+
+    return [_prefer_language(subtitles, target_lang)[0]["index"]]
 
 
 def is_text_subtitle(sub: dict[str, Any]) -> bool:

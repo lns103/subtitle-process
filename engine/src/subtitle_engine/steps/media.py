@@ -40,6 +40,18 @@ _PROGRESS_TIME_RE = re.compile(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)")
 _PERCENT_RE = re.compile(r"(\d+)%")
 
 
+def _describe_track(sub: dict) -> str:
+    """生成轨道摘要，用于日志与错误信息。"""
+    label = sub.get("title") or sub.get("language") or "und"
+    flags: list[str] = []
+    if sub.get("forced"):
+        flags.append("forced")
+    if sub.get("hearing_impaired"):
+        flags.append("SDH")
+    suffix = f" [{'/'.join(flags)}]" if flags else ""
+    return f"轨道 {sub.get('index')} ({label}){suffix}"
+
+
 def _backup_target(ctx: StepContext, target: Path) -> None:
     """写入来源文件夹前备份同名文件，避免直接覆盖用户既有字幕。"""
     if not target.is_file():
@@ -96,7 +108,8 @@ class MediaProbe(Step):
         except ffmpeg.CommandFailedError as exc:
             raise command_error(exc, step=self.id) from exc
 
-        if not info.get("subtitles"):
+        subtitles = info.get("subtitles") or []
+        if not subtitles:
             ctx.emit("step.log", level="warning", message="媒体中未发现字幕轨道")
 
         payload = json.dumps(info, ensure_ascii=False, indent=2).encode("utf-8")
@@ -113,12 +126,20 @@ class MediaProbe(Step):
             },
         )
         ctx.progress(1.0, "媒体信息已读取")
+        count_parts: list[str] = []
+        sdh_count = sum(1 for sub in subtitles if sub.get("hearing_impaired"))
+        forced_count = sum(1 for sub in subtitles if sub.get("forced"))
+        if sdh_count:
+            count_parts.append(f"SDH {sdh_count} 条")
+        if forced_count:
+            count_parts.append(f"强制 {forced_count} 条")
+        suffix = f"（{'，'.join(count_parts)}）" if count_parts else ""
         ctx.emit(
             "step.log",
             level="info",
             message=(
                 f"时长 {float(info.get('duration') or 0):.2f}s，"
-                f"字幕轨道 {len(info.get('subtitles') or [])} 条"
+                f"字幕轨道 {len(subtitles)} 条{suffix}"
             ),
         )
         return {"probe": artifact}
@@ -164,10 +185,17 @@ class ExtractSubtitles(Step):
                 "媒体信息缺少 source_path，无法提取字幕",
                 {"step": self.id},
             )
-        if options.selection == "none" or not info.get("subtitles"):
+        subtitles = info.get("subtitles") or []
+        if options.selection == "none":
             raise JsonRpcError(
                 STEP_FAILED,
-                "没有可提取的字幕轨道",
+                "已按设置跳过字幕提取（selection=none）",
+                {"step": self.id, "selection": options.selection},
+            )
+        if not subtitles:
+            raise JsonRpcError(
+                STEP_FAILED,
+                "媒体中没有字幕轨道",
                 {"step": self.id, "selection": options.selection},
             )
         try:
@@ -177,9 +205,12 @@ class ExtractSubtitles(Step):
         except ValueError as exc:
             raise JsonRpcError(INVALID_PARAMS, str(exc), {"step": self.id}) from exc
         if not selected:
+            available = "、".join(_describe_track(sub) for sub in subtitles)
             raise JsonRpcError(
                 STEP_FAILED,
-                "没有可提取的字幕轨道",
+                f"选轨策略 {options.selection} 未选中任何字幕轨道"
+                f"（共 {len(subtitles)} 条：{available}）；"
+                "请将选择策略改为 all 或显式指定 tracks",
                 {"step": self.id, "selection": options.selection},
             )
         if not options.prefer_embedded:
@@ -264,7 +295,7 @@ class ExtractSubtitles(Step):
             ctx.emit(
                 "step.log",
                 level="info",
-                message=f"已提取轨道 {sub.get('index')} ({artifact.kind})",
+                message=f"已提取{_describe_track(sub)} ({artifact.kind})",
             )
 
         ctx.progress(1.0, f"已提取 {len(artifacts)} 条字幕轨道")
